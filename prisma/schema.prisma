@@ -1,0 +1,306 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+// User roles in the system
+enum UserRole {
+  BUSINESS
+  CREATOR
+  ADMIN
+}
+
+// Subscription tiers
+enum SubscriptionTier {
+  FREE
+  PRO
+  ENTERPRISE
+  ELITE
+}
+
+// Content status
+enum ContentStatus {
+  SUBMITTED
+  IN_REVIEW
+  APPROVED
+  REJECTED
+  PUBLISHED
+}
+
+// User model
+model User {
+  id              String     @id @default(uuid())
+  email           String     @unique
+  username        String     @unique
+  passwordHash    String
+  role            UserRole
+  subscriptionId  String?    @unique
+  subscription    Subscription? @relation(fields: [subscriptionId], references: [id])
+  profile         UserProfile?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+  lastLoginAt     DateTime?
+
+  // Business-specific relations
+  products        Product[]
+  businessProfile BusinessProfile?
+
+  // Creator-specific relations
+  contentSubmissions Content[]
+  creatorProfile  CreatorProfile?
+  commissionPayments CommissionPayment[]
+
+  // Payment relations
+  payments        Payment[]
+  
+  // Notifications
+  notifications   Notification[]
+  // Email logs
+  emailLogs       EmailLog[]
+}
+
+// User profile
+model UserProfile {
+  id        String   @id @default(uuid())
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id])
+  firstName String?
+  lastName  String?
+  avatarUrl String?
+  bio       String?
+  website   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// Business profile
+model BusinessProfile {
+  id          String   @id @default(uuid())
+  userId      String   @unique
+  user        User     @relation(fields: [userId], references: [id])
+  companyName String
+  industry    String?
+  phone       String?
+  address     String?
+  city        String?
+  country     String?
+  taxId       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+// Creator profile
+model CreatorProfile {
+  id             String   @id @default(uuid())
+  userId         String   @unique
+  user           User     @relation(fields: [userId], references: [id])
+  portfolioUrl   String?
+  socialLinks    Json?
+  skillLevel     String?
+  specialization String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
+
+// Subscription model
+model Subscription {
+  id               String           @id @default(uuid())
+  userId           String           @unique
+  user             User?
+  tier             SubscriptionTier
+  startDate        DateTime         @default(now())
+  endDate          DateTime?
+  isActive         Boolean          @default(true)
+  aiCredits        Int              @default(0)
+  maxProducts      Int              @default(2)
+  maxSubmissions   Int              @default(3)
+  commissionRate   Float            @default(5.0)
+  features         Json?
+  createdAt        DateTime         @default(now())
+  payments         Payment[]
+  updatedAt        DateTime         @updatedAt
+}
+
+// Product model
+model Product {
+  id          String   @id @default(uuid())
+  businessId  String
+  business    User     @relation(fields: [businessId], references: [id])
+  name        String
+  description String
+  price       Float
+  imageUrl    String?
+  category    String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  contents    Content[]
+  tags        ProductTag[]
+  scheduledPosts  ScheduledPost[]
+}
+
+// Product tags model (workaround for SQLite not supporting String[])
+model ProductTag {
+  id        String   @id @default(uuid())
+  productId String
+  product   Product  @relation(fields: [productId], references: [id])
+  tag       String
+  createdAt DateTime @default(now())
+}
+
+// Content model (promotional content created by creators)
+model Content {
+  id               String        @id @default(uuid())
+  creatorId        String
+  creator          User          @relation(fields: [creatorId], references: [id])
+  productId        String?
+  product          Product?      @relation(fields: [productId], references: [id])
+  title            String
+  description      String?
+  contentUrl       String?       // URL to the content asset (image/video)
+  contentType      String        // Type of content (image, video, text)
+  status           ContentStatus @default(SUBMITTED)
+  isWinner         Boolean       @default(false)
+  contestWeek      String?       // Identifier for the contest week
+  views            Int?          // View count
+  likes            Int?          // Like count
+  shares           Int?          // Share count
+  comments         Int?          // Comment count
+  affiliateLink    String?       // Affiliate link for tracking sales
+  commissionEarned Float?        // Commission earned from sales
+  feedback         String?       // Feedback from reviewers
+  publishedAt      DateTime?     // When the content was published
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+  affiliateLinks   AffiliateLink[]
+  engagementMetrics EngagementMetric[]
+  commissionPayments CommissionPayment[]
+  scheduledPosts   ScheduledPost[]
+  // Email logs
+  emailLogs        EmailLog[]
+}
+
+// Scheduled posts for social media
+model ScheduledPost {
+  id           String     @id @default(uuid())
+  contentId    String
+  content      Content    @relation(fields: [contentId], references: [id])
+  productId    String?
+  product      Product?   @relation(fields: [productId], references: [id])
+  platform     String
+  scheduledTime DateTime
+  status       String     @default("SCHEDULED") // SCHEDULED, POSTED, FAILED
+  postId       String?    // ID of the post on the social media platform
+  postUrl      String?    // URL to the post on the social media platform
+  errorMessage String?
+  postedAt     DateTime?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+}
+
+// Affiliate links for tracking content performance
+model AffiliateLink {
+  id           String     @id @default(uuid())
+  contentId    String
+  content      Content    @relation(fields: [contentId], references: [id])
+  platform     String
+  affiliateUrl String
+  clicks       Int        @default(0)
+  purchases    Int        @default(0)
+  revenue      Float      @default(0.0)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+}
+
+// Engagement metrics for tracking content performance
+model EngagementMetric {
+  id            String   @id @default(uuid())
+  contentId     String
+  content       Content  @relation(fields: [contentId], references: [id])
+  platform      String   // Social media platform
+  postId        String?  // Post ID on social media platform
+  views         Int      @default(0)
+  likes         Int      @default(0)
+  shares        Int      @default(0)
+  comments      Int      @default(0)
+  saves         Int      @default(0)
+  clicks        Int      @default(0)  // For affiliate link clicks
+  impressions   Int      @default(0)
+  reach         Int      @default(0)
+  engagementRate Float   @default(0.0)
+  revenue       Float    @default(0.0) // Revenue from affiliate sales
+  recordedAt    DateTime @default(now())
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+// Payment records for subscriptions
+model Payment {
+  id             String    @id @default(uuid())
+  userId         String
+  user           User      @relation(fields: [userId], references: [id])
+  amount         Int       // Amount in cents
+  currency       String    @default("usd")
+  transactionId  String    @unique
+  status         String    @default("PENDING") // PENDING, COMPLETED, FAILED, REFUNDED
+  description    String
+  subscriptionId String?
+  subscription   Subscription? @relation(fields: [subscriptionId], references: [id])
+  refundedAt     DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+}
+
+// Commission payments to creators
+model CommissionPayment {
+  id          String   @id @default(uuid())
+  creatorId   String
+  creator     User     @relation(fields: [creatorId], references: [id])
+  contentId   String
+  content     Content  @relation(fields: [contentId], references: [id])
+  amount      Float    // Amount in dollars
+  currency    String   @default("usd")
+  status      String   @default("PENDING") // PENDING, PAID, FAILED
+  platformFee Float    // Platform's cut of the commission
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+// Email log for tracking marketing automation
+model EmailLog {
+  id                String   @id @default(uuid())
+  userId            String
+  user              User     @relation(fields: [userId], references: [id])
+  type              String   // WELCOME, CONTEST_REMINDER, CONTENT_APPROVED, etc.
+  subject           String
+  contentId         String?
+  content           Content? @relation(fields: [contentId], references: [id])
+  status            String   @default("SENT") // SENT, OPENED, BOUNCED, SPAM
+  providerMessageId String?
+  sentAt            DateTime @default(now())
+  openedAt          DateTime?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
+
+// User notifications system
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  type      String   // CONTENT_APPROVED, CONTENT_PUBLISHED, CONTENT_WINNER, etc.
+  title     String
+  message   String
+  read      Boolean  @default(false)
+  actionUrl String?
+  metadata  Json?    // Additional data related to the notification
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
